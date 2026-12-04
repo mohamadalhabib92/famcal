@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/kit/theme';
 import { Badge, Banner, Button, Card, Chip, Field, ListItem, Row, Screen, Section, T, ToggleRow, useToast } from '@/kit/ui';
-import { fmtDateTime } from '@/kit/format';
+import { fmtDateTime, isoDay } from '@/kit/format';
 import { exportText } from '@/kit/files';
 import { useOnline } from '@/kit/net';
 import { TabHeader } from '@/components/common';
@@ -12,7 +12,29 @@ import { isDevBuild, registerHiddenTap, useConfigAccess } from '@/lib/devAccess'
 import { useOptionalUnavailable } from '@/lib/optional';
 import { calendarPermissionCopy, importDeviceCalendars } from '@/calendar/device';
 import { strings } from '@/locales';
-import { canManageFamily, eraseLocalData, me, mutate, realtimeLocal, replaceWithDemo, roleLabel, setPrefs, signOut, store, toICS, type Appearance } from '@/state';
+import { parseRange, rowsInRange, toRangeICS, toRangePdf, type SourceEvent } from '@/export/custody';
+import { addDays, canManageFamily, eraseLocalData, eventVisibility, me, memberById, mutate, realtimeLocal, replaceWithDemo, roleLabel, setPrefs, signOut, store, toICS, type Appearance, type State } from '@/state';
+
+function custodySources(s: State): SourceEvent[] {
+  const viewer = me(s);
+  return s.events.map((event) => {
+    const level = eventVisibility(s, viewer, event);
+    const full = level === 'full';
+    return {
+      id: event.id,
+      title: full ? event.title : 'Occupé',
+      date: event.date,
+      start: event.start,
+      durationMin: event.durationMin,
+      repeat: event.repeat,
+      until: event.until,
+      who: full ? event.memberIds.map((id) => memberById(s, id)?.name ?? '?').join(', ') : '',
+      place: full ? (event.location ?? '') : '',
+      updatedAt: event.updatedAt,
+      include: level !== 'hidden',
+    };
+  });
+}
 
 export default function Reglages() {
   const t = useTheme();
@@ -28,6 +50,8 @@ export default function Reglages() {
   const [demoPhrase, setDemoPhrase] = useState('');
   const [eraseOpen, setEraseOpen] = useState(false);
   const [erasePhrase, setErasePhrase] = useState('');
+  const [fromDay, setFromDay] = useState(() => isoDay(new Date()));
+  const [toDay, setToDay] = useState(() => addDays(isoDay(new Date()), 13));
   const unavailable = <Badge label="Service optionnel indisponible" color={t.textMuted} icon="cloud-offline" />;
 
   return (
@@ -123,6 +147,26 @@ export default function Reglages() {
             kind="secondary"
             onPress={() => exportText(`familycal-${(s.family?.name ?? 'famille').replace(/\W+/g, '-').toLowerCase()}.ics`, toICS(s), 'text/calendar').then(() => toast('Calendrier exporté', 'success'))}
           />
+          <Button
+            title="Période (.ics)"
+            icon="calendar"
+            kind="secondary"
+            onPress={() => {
+              const period = parseRange(fromDay.trim(), toDay.trim());
+              if (!period) return toast('Indiquez deux dates AAAA-MM-JJ, sur un an au plus.', 'error');
+              void exportText(`familycal-garde-${period.from}-${period.to}.ics`, toRangeICS(rowsInRange(custodySources(s), period)), 'text/calendar').then(() => toast('Période exportée (.ics)', 'success'));
+            }}
+          />
+          <Button
+            title="Période (PDF)"
+            icon="document-text"
+            kind="secondary"
+            onPress={() => {
+              const period = parseRange(fromDay.trim(), toDay.trim());
+              if (!period) return toast('Indiquez deux dates AAAA-MM-JJ, sur un an au plus.', 'error');
+              void exportText(`familycal-garde-${period.from}-${period.to}.pdf`, toRangePdf(s.family?.name ?? 'Famille', period, rowsInRange(custodySources(s), period)), 'application/pdf').then(() => toast('Période exportée (PDF)', 'success'));
+            }}
+          />
           {!s.isDemo ? (
             <Button title="Charger l’exemple (Démo)" icon="flask" kind="ghost" onPress={() => setDemoOpen(true)} />
           ) : null}
@@ -148,8 +192,13 @@ export default function Reglages() {
             />
           </Card>
         ) : null}
+        <Card>
+          <T v="small">Organisation de garde : une période, sans modifier les données de cet appareil.</T>
+          <Field label="Du" value={fromDay} onChangeText={setFromDay} autoCapitalize="none" autoCorrect={false} placeholder="2026-12-01" />
+          <Field label="Au" value={toDay} onChangeText={setToDay} autoCapitalize="none" autoCorrect={false} placeholder="2026-12-14" />
+        </Card>
         <T v="small" muted>
-          L’export respecte la confidentialité : les événements privés d’un mineur apparaissent comme « Occupé ».
+          L’export respecte la confidentialité : les événements privés d’un mineur apparaissent comme « Occupé ». L’export complet (.ics) reste disponible.
         </T>
       </Section>
 

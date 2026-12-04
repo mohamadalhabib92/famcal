@@ -35,3 +35,35 @@ Les builds TestFlight 3 et 5 se terminaient par `SIGNAL 6`, exception native non
 **Fichiers.** `src/app/login.tsx`.
 
 **Tests.** Aucun texte persisté. `npx tsc --noEmit` et `npm test`.
+
+## 2026-12-04
+
+### 1. Fumée de démarrage
+
+**Avant.** Le garde du 23 novembre évitait le baril `expo-notifications`, sans preuve que la liste d’appels du lancement reste vide de `registerForRemoteNotifications`.
+
+**Après.** `startupCallList` décrit le démarrage iPhone : inactif, puis actif sans permission connue. Le seul appel est la lecture de permission. Un pont simulé lève le signal 6 si un appel void de push est tenté. Le test vérifie aussi que `_layout`, `FamilyServices` et `run.ts` n’importent pas ce baril.
+
+**Fichiers.** `src/notifications/guard.ts`, `src/notifications/startup.smoke.test.ts`.
+
+**Tests.** `src/notifications/startup.smoke.test.ts`.
+
+### 2. Preuve appareil A vers B
+
+**Avant.** La fusion était testée ligne à ligne. Rien ne montrait qu’un événement créé sur A est lu sur B, ni que l’absence de Supabase n’ouvre pas le réseau.
+
+**Après.** `deliverToDeviceB` applique l’événement de A avec `foldRemote`, la même fonction que la synchro. B voit le titre. `scripts/sync-ab-proof.mjs` s’arrête sans réseau si l’URL ou la clé est absente ou `YOUR_*`. S’ils sont renseignés et qu’une session existe, il lit une ligne et n’écrit rien.
+
+**Fichiers.** `src/sync/deviceProof.ts`, `src/sync/deviceProof.test.ts`, `scripts/sync-ab-proof.mjs`.
+
+**Tests.** `src/sync/deviceProof.test.ts`. Le script : `node scripts/sync-ab-proof.mjs`.
+
+### 3. Export de période (garde)
+
+**Avant.** L’ICS couvrait tout l’agenda. Pas de PDF, pas de dates choisies.
+
+**Après.** Deux dates (un an au plus) produisent un ICS d’occurrences et un PDF « Organisation de la garde ». Le privé hors foyer reste « Occupé » ou absent. L’export ICS complet reste. Rien n’est écrit dans `famcal@v1`.
+
+**Fichiers.** `src/export/custody.ts`, `src/app/(tabs)/reglages.tsx`.
+
+**Tests.** `src/export/custody.test.ts`.
