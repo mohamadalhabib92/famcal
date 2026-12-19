@@ -4,8 +4,11 @@ import { isoDay } from '@/kit/format';
 import { MEMBER_COLORS } from '@/theme';
 import { eventReadLevel, type Audience } from '@/domain/visibility';
 import { DEFAULT_REMINDER_MINUTES } from '@/domain/reminders';
-import { mergeOne, type SyncRecord } from '@/sync/merge';
+import { type SyncRecord } from '@/sync/merge';
 import { commitSnap, dropOutbox, foldRemote } from '@/sync/snapshot';
+import { findAuthorizedMember } from '@/domain/access';
+import { mergeImportedEvents, type ImportableEvent } from '@/calendar/importMerge';
+import type { DeviceMirror } from '@/calendar/writePlan';
 
 /* ------------------------------------------------------------------ */
 /* Modèle (aligné sur le futur schéma : family_id, member_id, guardian_links) */
@@ -58,6 +61,11 @@ export type CalEvent = {
   until?: string;
   createdBy: string;
   updatedAt: number;
+  /** Présent après un import téléphone. Une édition locale plus récente est conservée. */
+  importedAt?: number;
+  source?: 'device-calendar';
+  deviceCalendarId?: string;
+  deviceEventId?: string;
 };
 
 export type Invite = {
@@ -82,6 +90,8 @@ export type State = {
   pendingOtp: { email: string; code: string; expiresAt: number; channel?: 'local' | 'supabase' } | null;
   family: { id: string; name: string; createdAt: number } | null;
   meId: string | null;
+  /** Compte autorisé. Le point de vue (`meId`) ne change pas ce rôle. */
+  accountId: string | null;
   members: Member[];
   links: GuardianLink[];
   events: CalEvent[];
@@ -99,6 +109,8 @@ export type State = {
     haptics: boolean;
     writeToDeviceCalendar: boolean;
     deviceCalendarId: string | null;
+    /** Correspondance événement Familycal → événement déjà créé sur l'appareil. */
+    deviceEventMirrors?: Record<string, DeviceMirror>;
   };
   /** File d'attente. Vide tant que Supabase n'est pas configuré. */
   outbox?: SyncRecord[];
@@ -114,13 +126,14 @@ const initial = (): State => ({
   pendingOtp: null,
   family: null,
   meId: null,
+  accountId: null,
   members: [],
   links: [],
   events: [],
   invites: [],
   isDemo: false,
   onboarded: false,
-  prefs: { view: 'semaine', hidden: [], cursor: isoDay(new Date()), busy: false, digest: true, digestHour: 7, appearance: 'system', haptics: true, writeToDeviceCalendar: false, deviceCalendarId: null },
+  prefs: { view: 'semaine', hidden: [], cursor: isoDay(new Date()), busy: false, digest: true, digestHour: 7, appearance: 'system', haptics: true, writeToDeviceCalendar: false, deviceCalendarId: null, deviceEventMirrors: {} },
   outbox: [],
   deletions: [],
   retained: [],
@@ -199,7 +212,17 @@ export const ROLES: { id: Role; label: string; desc: string }[] = [
 export const roleLabel = (r: Role) => ROLES.find((x) => x.id === r)?.label ?? r;
 
 export const me = (s: State) => s.members.find((m) => m.id === s.meId) ?? null;
+/** Compte connecté / autorisé. Ignore le point de vue démo. */
+export const actor = (s: State) => findAuthorizedMember(s.members, s.accountId, s.meId);
 export const memberById = (s: State, id: string) => s.members.find((m) => m.id === id);
+
+/** Change uniquement l'affichage. Les droits restent ceux de `accountId`. */
+export function setPointOfView(memberId: string) {
+  const s = store.get();
+  const target = s.members.find((m) => m.id === memberId && !m.managed);
+  if (!target) return;
+  store.set((x) => ({ ...x, meId: target.id, accountId: x.accountId ?? x.meId }));
+}
 
 export function isGuardianOf(s: State, guardianId: string, wardId: string) {
   return s.links.some((l) => l.guardianId === guardianId && l.wardId === wardId);
@@ -332,6 +355,7 @@ export function createFamily(familyName: string, myName: string, color: string) 
     ...s,
     family: { id: fid, name: familyName.trim(), createdAt: Date.now() },
     meId: mid,
+    accountId: mid,
     isDemo: false,
     members: [{ id: mid, familyId: fid, name: myName.trim(), color, role: 'tuteur', managed: false, email: s.session?.email, createdAt: Date.now() }],
     links: [],
@@ -349,11 +373,11 @@ export function newCode() {
 
 export function createInvite(role: Role, label?: string): Invite | null {
   const s = store.get();
-  const actor = me(s);
-  if (!s.family || !actor || !canInvite(actor)) return null;
+  const actorMember = actor(s);
+  if (!s.family || !actorMember || !canInvite(actorMember)) return null;
   // Un parent ne peut pas inviter un tuteur.
-  const r: Role = actor.role !== 'tuteur' && role === 'tuteur' ? 'parent' : role;
-  const inv: Invite = { code: newCode(), familyId: s.family.id, role: r, label: label?.trim() || undefined, createdBy: actor.id, createdAt: Date.now(), expiresAt: Date.now() + 7 * 86400000 };
+  const r: Role = actorMember.role !== 'tuteur' && role === 'tuteur' ? 'parent' : role;
+  const inv: Invite = { code: newCode(), familyId: s.family.id, role: r, label: label?.trim() || undefined, createdBy: actorMember.id, createdAt: Date.now(), expiresAt: Date.now() + 7 * 86400000 };
   mutate((x) => ({ ...x, invites: [inv, ...x.invites] }));
   return inv;
 }
@@ -383,6 +407,7 @@ export function acceptInvite(code: string, name: string, color: string, switchVi
     members: [...s.members, { id: mid, familyId: invite.familyId, name: name.trim(), color, role: invite.role, managed: false, email: switchView ? s.session?.email : undefined, createdAt: Date.now() }],
     invites: s.invites.map((i) => (i.code === invite.code ? { ...i, acceptedBy: mid } : i)),
     meId: switchView ? mid : s.meId,
+    accountId: switchView ? mid : (s.accountId ?? s.meId),
   }));
   return { memberId: mid };
 }
@@ -394,9 +419,9 @@ function eligibleGuardian(s: State, id: string) {
 
 export function addManaged(name: string, kind: ManagedKind, birthYear: number | undefined, color: string, guardianIds: string[]) {
   const s = store.get();
-  const actor = me(s);
-  if (!s.family || !actor || (actor.role !== 'tuteur' && actor.role !== 'parent')) return null;
-  const guardians = (actor.role === 'tuteur' ? guardianIds : [actor.id]).filter((id, i, arr) => arr.indexOf(id) === i && eligibleGuardian(s, id));
+  const actorMember = actor(s);
+  if (!s.family || !actorMember || (actorMember.role !== 'tuteur' && actorMember.role !== 'parent')) return null;
+  const guardians = (actorMember.role === 'tuteur' ? guardianIds : [actorMember.id]).filter((id, i, arr) => arr.indexOf(id) === i && eligibleGuardian(s, id));
   if (!name.trim() || guardians.length === 0) return null;
   const mid = uid('mem');
   const fid = s.family.id;
@@ -447,10 +472,14 @@ export function roleChangeBlock(s: State, id: string, role: Role): string | null
 
 export function upsertEvent(ev: Omit<CalEvent, 'id' | 'familyId' | 'createdBy' | 'updatedAt'> & { id?: string }) {
   const s = store.get();
-  if (!s.family || !s.meId) return null;
+  const actorMember = actor(s);
+  if (!s.family || !actorMember) return null;
   const id = ev.id ?? uid('evt');
+  const existing = s.events.find((e) => e.id === id);
+  if (existing && !canEditEvent(s, actorMember, existing)) return null;
+  if (!existing && ev.memberIds.some((memberId) => !canActFor(s, actorMember, memberId))) return null;
   const fid = s.family.id;
-  const by = s.meId;
+  const by = actorMember.id;
   mutate((x) => {
     const exists = x.events.find((e) => e.id === id);
     const full: CalEvent = {
@@ -467,36 +496,34 @@ export function upsertEvent(ev: Omit<CalEvent, 'id' | 'familyId' | 'createdBy' |
   });
   return id;
 }
-export const deleteEvent = (id: string) => mutate((s) => ({ ...s, events: s.events.filter((e) => e.id !== id) }));
+export function deleteEvent(id: string) {
+  const s = store.get();
+  const actorMember = actor(s);
+  const existing = s.events.find((e) => e.id === id);
+  if (!existing || !canEditEvent(s, actorMember, existing)) return;
+  mutate((x) => ({ ...x, events: x.events.filter((e) => e.id !== id) }));
+}
 
-/** Importe des événements du téléphone. Le plus récent gagne ; l’autre version reste dans retained. */
+/** Importe des événements du téléphone. Une édition locale n'est jamais écrasée. */
 export function importMapped(incoming: CalEvent[]): { keptLocal: number; applied: number } {
   let keptLocal = 0;
   let applied = 0;
+  const importedAt = Date.now();
   mutate((s) => {
-    const events = [...s.events];
+    const merged = mergeImportedEvents(s.events as ImportableEvent[], incoming as ImportableEvent[], importedAt);
+    keptLocal = merged.keptLocal;
+    applied = merged.applied;
     const retained = [...(s.retained ?? [])];
-    for (const event of incoming) {
-      const index = events.findIndex((row) => row.id === event.id);
-      const local = index >= 0 ? events[index] : null;
-      const merged = mergeOne(
-        local ? { entity: 'event', id: local.id, updatedAt: local.updatedAt, deletedAt: null, body: { ...local } } : null,
-        { entity: 'event', id: event.id, updatedAt: event.updatedAt, deletedAt: null, body: { ...event } },
-      );
-      if (merged.reason === 'local-newer' || merged.reason === 'tie-keep-local') keptLocal += 1;
-      else applied += 1;
-      retained.push(...merged.retained);
-      if (!merged.winner) continue;
-      const body = merged.winner.body as CalEvent;
-      if (index >= 0) events[index] = body;
-      else events.push(body);
+    for (const row of merged.retained) {
+      retained.push({ entity: 'event', id: row.id, updatedAt: row.updatedAt, deletedAt: null, body: { ...row } });
     }
-    return { ...s, events, retained };
+    return { ...s, events: merged.events as CalEvent[], retained };
   });
   return { keptLocal, applied };
 }
 
 export function removeMember(id: string): string | null {
+  if (!canManageFamily(actor(store.get()))) return 'Seuls les tuteurs peuvent retirer un membre.';
   const reason = removalBlock(store.get(), id);
   if (reason) return reason;
   mutate((s) => ({
@@ -510,6 +537,7 @@ export function removeMember(id: string): string | null {
 
 /** Changer le rôle d’un adulte. Passer à « membre » retire les tutelles devenues incompatibles, seulement s’il reste un autre tuteur sur chaque profil. */
 export function setMemberRole(id: string, role: Role): string | null {
+  if (!canManageFamily(actor(store.get()))) return 'Seuls les tuteurs peuvent changer un rôle.';
   const reason = roleChangeBlock(store.get(), id, role);
   if (reason) return reason;
   mutate((s) => ({
@@ -523,6 +551,7 @@ export function setMemberRole(id: string, role: Role): string | null {
 /** Lie ou retire un tuteur. Refuse de laisser un profil géré sans tuteur, et refuse un membre simple. */
 export function toggleGuardian(wardId: string, guardianId: string): string | null {
   const s = store.get();
+  if (!canManageFamily(actor(s))) return 'Seuls les tuteurs peuvent modifier les tutelles.';
   const ward = memberById(s, wardId);
   const g = memberById(s, guardianId);
   if (!ward?.managed || !g || g.managed) return 'Tutelle impossible pour ce profil.';
@@ -606,6 +635,7 @@ export function loadDemo() {
     onboarded: true,
     family: { id: fid, name: 'Famille Exemple', createdAt: now },
     meId: 'm_cam',
+    accountId: 'm_cam',
     members,
     links: [L('m_cam', 'm_lea'), L('m_kar', 'm_lea'), L('m_cam', 'm_odt', true)],
     events: [

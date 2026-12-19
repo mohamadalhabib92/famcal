@@ -6,7 +6,7 @@ import { Banner, Button, Chip, Field, Row, Screen, Segmented, T, ToggleRow, useT
 import { DAYS_FR, fmtDate, isoDay } from '@/kit/format';
 import { BackHeader, nowHHMM } from '@/components/common';
 import type { Audience } from '@/domain/visibility';
-import { actableMembers, addDays, canEditEvent, conflictsOn, me, memberById, parseDay, store, upsertEvent } from '@/state';
+import { actableMembers, actor, addDays, canEditEvent, conflictsOn, me, memberById, parseDay, store, upsertEvent } from '@/state';
 import { mirrorToDevice } from '@/calendar/device';
 
 const DURS = [
@@ -23,21 +23,22 @@ export default function EditEvent() {
   const p = useLocalSearchParams<{ id?: string; date?: string }>();
   const s = store.use();
   const viewer = me(s);
+  const authorized = actor(s);
   const existing = p.id ? s.events.find((e) => e.id === p.id) : undefined;
   const today = isoDay(new Date());
-  const allowed = actableMembers(s, viewer);
+  const allowed = actableMembers(s, authorized);
 
   const [title, setTitle] = useState(existing?.title ?? '');
   const [date, setDate] = useState(existing?.date ?? (typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : today));
   const [allDay, setAllDay] = useState(existing ? existing.start === null : false);
   const [start, setStart] = useState(existing?.start ?? nowHHMM());
   const [dur, setDur] = useState(String(existing?.durationMin || 60));
-  const [ids, setIds] = useState<string[]>(existing?.memberIds ?? (viewer ? [viewer.id] : []));
+  const [ids, setIds] = useState<string[]>(existing?.memberIds ?? (authorized ? [authorized.id] : []));
   const [location, setLocation] = useState(existing?.location ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [repeat, setRepeat] = useState<'none' | 'daily' | 'weekly'>(existing?.repeat ?? 'none');
   const [visibility, setVisibility] = useState<Audience>(existing?.visibility ?? 'family');
-  const [visibleTo, setVisibleTo] = useState<string[]>(existing?.visibleMemberIds ?? existing?.memberIds ?? (viewer ? [viewer.id] : []));
+  const [visibleTo, setVisibleTo] = useState<string[]>(existing?.visibleMemberIds ?? existing?.memberIds ?? (authorized ? [authorized.id] : []));
   const [remindDay, setRemindDay] = useState(existing ? (existing.reminderMinutes ?? [1440, 60]).includes(1440) : true);
   const [remindHour, setRemindHour] = useState(existing ? (existing.reminderMinutes ?? [1440, 60]).includes(60) : true);
   const [more, setMore] = useState(!!existing);
@@ -50,7 +51,7 @@ export default function EditEvent() {
     [s, date, start, dur, ids, allDay, validDate, validTime, existing?.id],
   );
 
-  if (existing && !canEditEvent(s, viewer, existing))
+  if (existing && !canEditEvent(s, authorized, existing))
     return (
       <Screen header={<BackHeader title="Modifier" />}>
         <Banner kind="warning" title="Modification non autorisée" text="Seuls le créateur, les tuteurs de la famille et les tuteurs de tous les participants peuvent modifier cet événement." />
@@ -79,7 +80,7 @@ export default function EditEvent() {
     });
     if (s.prefs.writeToDeviceCalendar && s.prefs.deviceCalendarId) {
       void mirrorToDevice(
-        { id: id ?? 'local', familyId: s.family?.id ?? '', title: title.trim(), date, start: allDay ? null : start, durationMin: allDay ? 0 : Number(dur) || 60, memberIds: ids, location: location.trim() || undefined, notes: notes.trim() || undefined, repeat, createdBy: viewer?.id ?? '', updatedAt: Date.now() },
+        { id: id ?? 'local', familyId: s.family?.id ?? '', title: title.trim(), date, start: allDay ? null : start, durationMin: allDay ? 0 : Number(dur) || 60, memberIds: ids, location: location.trim() || undefined, notes: notes.trim() || undefined, repeat, createdBy: authorized?.id ?? '', updatedAt: Date.now() },
         s.prefs.deviceCalendarId,
       );
     }

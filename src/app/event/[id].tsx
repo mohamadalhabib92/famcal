@@ -6,7 +6,7 @@ import { useTheme } from '@/kit/theme';
 import { Badge, Banner, Button, Card, EmptyState, ListItem, Row, Screen, T, useToast } from '@/kit/ui';
 import { DAYS_FR, fmtDate, fmtDateTime } from '@/kit/format';
 import { Avatar, BackHeader, timeRange } from '@/components/common';
-import { canEditEvent, conflictsOn, deleteEvent, eventVisibility, me, memberById, store } from '@/state';
+import { actor, canEditEvent, conflictsOn, deleteEvent, eventVisibility, me, memberById, store } from '@/state';
 
 export default function EventDetail() {
   const t = useTheme();
@@ -16,6 +16,7 @@ export default function EventDetail() {
   const s = store.use();
   const ev = s.events.find((e) => e.id === id);
   const viewer = me(s);
+  const authorized = actor(s);
   if (!ev)
     return (
       <Screen header={<BackHeader title="Événement" />}>
@@ -29,7 +30,7 @@ export default function EventDetail() {
         <EmptyState icon="lock-closed" title="Événement non partagé" text="Cet événement est privé ou réservé à d’autres personnes du foyer." action={<Button title="Retour à l’agenda" onPress={() => router.replace('/agenda')} />} />
       </Screen>
     );
-  const editable = canEditEvent(s, viewer, ev);
+  const editable = canEditEvent(s, authorized, ev);
   const conflicts = conflictsOn(s, ev.date, ev);
   const creator = memberById(s, ev.createdBy);
 

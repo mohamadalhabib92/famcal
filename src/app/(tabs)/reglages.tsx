@@ -13,7 +13,7 @@ import { useOptionalUnavailable } from '@/lib/optional';
 import { calendarPermissionCopy, importDeviceCalendars } from '@/calendar/device';
 import { strings } from '@/locales';
 import { parseRange, rowsInRange, toRangeICS, toRangePdf, type SourceEvent } from '@/export/custody';
-import { addDays, canManageFamily, eraseLocalData, eventVisibility, me, memberById, mutate, realtimeLocal, replaceWithDemo, roleLabel, setPrefs, signOut, store, toICS, type Appearance, type State } from '@/state';
+import { actor, addDays, canManageFamily, eraseLocalData, eventVisibility, me, memberById, mutate, realtimeLocal, replaceWithDemo, roleLabel, setPointOfView, setPrefs, signOut, store, toICS, type Appearance, type State } from '@/state';
 
 function custodySources(s: State): SourceEvent[] {
   const viewer = me(s);
@@ -43,6 +43,7 @@ export default function Reglages() {
   const online = useOnline();
   const s = store.use();
   const viewer = me(s);
+  const authorized = actor(s);
   const diagnostic = useConfigAccess();
   const optionalDown = useOptionalUnavailable();
   const [fam, setFam] = useState(s.family?.name ?? '');
@@ -63,7 +64,8 @@ export default function Reglages() {
             Connexion {s.session?.method === 'lien' ? 'par lien magique' : 'par code'} (simulée — démo) · {s.session ? fmtDateTime(s.session.at) : ''}
           </T>
           <T v="small" muted>
-            Vous êtes : {viewer?.name} · {viewer ? roleLabel(viewer.role) : ''}
+            Vous êtes : {authorized?.name} · {authorized ? roleLabel(authorized.role) : ''}
+            {viewer && authorized && viewer.id !== authorized.id ? ` · point de vue : ${viewer.name}` : ''}
           </T>
         </Card>
         <T v="label" muted>
@@ -73,17 +75,17 @@ export default function Reglages() {
           {s.members
             .filter((m) => !m.managed)
             .map((m) => (
-              <Chip key={m.id} label={`${m.name} · ${roleLabel(m.role)}`} color={m.color} selected={m.id === s.meId} onPress={() => (store.set((x) => ({ ...x, meId: m.id })), toast(`Point de vue : ${m.name}`, 'info'))} />
+              <Chip key={m.id} label={`${m.name} · ${roleLabel(m.role)}`} color={m.color} selected={m.id === s.meId} onPress={() => (setPointOfView(m.id), toast(`Point de vue : ${m.name}`, 'info'))} />
             ))}
         </Row>
         <T v="small" muted>
-          Permet de tester les permissions (tuteur / parent / membre) et la confidentialité des mineurs. En mode cloud, chacun se connecte avec son propre e-mail.
+          Change seulement l’affichage et la confidentialité. Les droits d’écriture restent ceux du compte ({authorized ? roleLabel(authorized.role) : '—'}). En mode cloud, chacun se connecte avec son propre e-mail.
         </T>
       </Section>
 
-      {canManageFamily(viewer) ? (
+      {canManageFamily(authorized) ? (
         <Section title="Famille">
-          <Field label="Nom de la famille" value={fam} onChangeText={setFam} onBlur={() => fam.trim() && mutate((x) => (x.family ? { ...x, family: { ...x.family, name: fam.trim() } } : x))} />
+          <Field label="Nom de la famille" value={fam} onChangeText={setFam} onBlur={() => fam.trim() && canManageFamily(actor(store.get())) && mutate((x) => (x.family ? { ...x, family: { ...x.family, name: fam.trim() } } : x))} />
         </Section>
       ) : null}
 
