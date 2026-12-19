@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useTheme } from '@/kit/theme';
 import { Badge, Banner, Button, Card, Chip, EmptyState, Field, ListItem, Row, Screen, Section, Segmented, Sheet, T, useToast } from '@/kit/ui';
 import { Avatar, ColorPicker, TabHeader } from '@/components/common';
-import { ROLES, addManaged, canInvite, canManageFamily, canSeeMinorDetails, guardiansOf, isMinor, me, nextColor, roleLabel, store, type ManagedKind } from '@/state';
+import { ROLES, actor, addManaged, canInvite, canManageFamily, canSeeMinorDetails, guardiansOf, isMinor, me, nextColor, roleLabel, store, type ManagedKind } from '@/state';
 
 export default function Famille() {
   const t = useTheme();
@@ -12,6 +12,7 @@ export default function Famille() {
   const toast = useToast();
   const s = store.use();
   const viewer = me(s);
+  const authorized = actor(s);
   const adults = s.members.filter((m) => !m.managed);
   const managed = s.members.filter((m) => m.managed);
   const pending = s.invites.filter((i) => !i.acceptedBy && !i.revoked && i.expiresAt > Date.now()).length;
@@ -20,13 +21,13 @@ export default function Famille() {
   const [kind, setKind] = useState<ManagedKind>('enfant');
   const [year, setYear] = useState('');
   const [color, setColor] = useState(nextColor(s));
-  const [guards, setGuards] = useState<string[]>(viewer ? [viewer.id] : []);
-  const canAddManaged = viewer?.role === 'tuteur' || viewer?.role === 'parent';
+  const [guards, setGuards] = useState<string[]>(authorized ? [authorized.id] : []);
+  const canAddManaged = authorized?.role === 'tuteur' || authorized?.role === 'parent';
 
   const add = () => {
     const y = year.trim() ? Number(year) : undefined;
     if (y !== undefined && (isNaN(y) || y < 1900 || y > new Date().getFullYear())) return toast('Année de naissance invalide', 'error');
-    const g = viewer?.role === 'tuteur' ? guards : viewer ? [viewer.id] : [];
+    const g = authorized?.role === 'tuteur' ? guards : authorized ? [authorized.id] : [];
     if (g.length === 0) return toast('Choisissez au moins un tuteur', 'error');
     const id = addManaged(name, kind, y, color, g);
     if (!id) return toast('Ajout refusé : un profil géré doit avoir au moins un tuteur (parent ou tuteur).', 'error');
@@ -41,7 +42,7 @@ export default function Famille() {
   return (
     <Screen header={<TabHeader title="Famille" subtitle={`${s.members.length} membre${s.members.length > 1 ? 's' : ''} · vous êtes ${viewer ? roleLabel(viewer.role) : '—'}`} />}>
       <Row wrap gap={8}>
-        {canInvite(viewer) ? <Button title={`Inviter${pending ? ` (${pending} en attente)` : ''}`} icon="person-add" onPress={() => router.push('/invite')} /> : null}
+        {canInvite(authorized) ? <Button title={`Inviter${pending ? ` (${pending} en attente)` : ''}`} icon="person-add" onPress={() => router.push('/invite')} /> : null}
         {canAddManaged ? <Button title="Profil géré" icon="add" kind="secondary" onPress={() => (setColor(nextColor(s)), setOpen(true))} /> : null}
         <Button title="J’ai un code" icon="key" kind="ghost" onPress={() => router.push('/join')} />
       </Row>
@@ -94,7 +95,7 @@ export default function Famille() {
             Tutelle : un parent ou tuteur lié à un profil géré peut planifier pour lui et décider du partage de ses détails.
           </T>
         </Card>
-        {!canManageFamily(viewer) ? <Banner kind="info" text="Seuls les tuteurs peuvent changer les rôles ou supprimer des membres." /> : null}
+        {!canManageFamily(authorized) ? <Banner kind="info" text="Seuls les tuteurs peuvent changer les rôles ou supprimer des membres." /> : null}
       </Section>
 
       <Sheet visible={open} onClose={() => setOpen(false)} title="Nouveau profil géré">
@@ -109,7 +110,7 @@ export default function Famille() {
         <Field label="Prénom" value={name} onChangeText={setName} placeholder={kind === 'enfant' ? 'Léa' : 'Mamie Odette'} />
         <Field label="Année de naissance (optionnel)" value={year} onChangeText={setYear} keyboardType="number-pad" maxLength={4} hint="Sert uniquement à appliquer la protection des mineurs. Aucune date complète n’est demandée." />
         <ColorPicker value={color} onChange={setColor} />
-        {viewer?.role === 'tuteur' ? (
+        {authorized?.role === 'tuteur' ? (
           <>
             <T v="label" muted>
               Tuteurs (au moins un)

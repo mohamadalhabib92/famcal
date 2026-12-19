@@ -6,6 +6,7 @@ import { Badge, Banner, Button, Card, Field, Raised, Row, Screen, Segmented, T, 
 import { registerHiddenTap } from '@/lib/devAccess';
 import { strings } from '@/locales';
 import { sendCloudOtp, verifyCloudOtp } from '@/sync/backend';
+import { decideLoginSend } from '@/auth/loginFlow';
 import { requestOtp, store, validEmail, verifyOtp } from '@/state';
 
 export default function Login() {
@@ -23,8 +24,13 @@ export default function Login() {
     if (!validEmail(email)) return setErr('Adresse e-mail invalide.');
     setErr(undefined);
     void sendCloudOtp(email).then((result) => {
-      if (result === 'sent') {
+      const decision = decideLoginSend(result);
+      if (decision.next === 'cloud-pending') {
         store.set((s) => ({ ...s, pendingOtp: { email: email.trim().toLowerCase(), code: '', expiresAt: Date.now() + 10 * 60000, channel: 'supabase' } }));
+        return;
+      }
+      if (decision.next === 'error') {
+        setErr(decision.message);
         return;
       }
       requestOtp(email);

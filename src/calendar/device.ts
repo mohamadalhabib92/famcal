@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { strings } from '@/locales';
 import { mapDeviceEvent, toDeviceWrite, type DeviceCalendarEvent } from './map';
+import { planDeviceWrite, rememberMirror, resolveWritableCalendarId } from './writePlan';
 import { importMapped, store, type CalEvent } from '@/state';
 
 type CalendarModule = {
@@ -8,6 +9,7 @@ type CalendarModule = {
   getCalendarsAsync: (type: string) => Promise<{ id: string; title: string; allowsModifications?: boolean }[]>;
   getEventsAsync: (ids: string[], start: Date, end: Date) => Promise<DeviceCalendarEvent[]>;
   createEventAsync: (calendarId: string, details: ReturnType<typeof toDeviceWrite>) => Promise<string>;
+  updateEventAsync?: (id: string, details: ReturnType<typeof toDeviceWrite>) => Promise<string>;
   EntityTypes: { EVENT: string };
 };
 
@@ -56,7 +58,30 @@ export async function mirrorToDevice(event: CalEvent, calendarId: string): Promi
   try {
     const permission = await calendar.requestCalendarPermissionsAsync();
     if (permission.status !== 'granted') return 'denied';
-    await calendar.createEventAsync(calendarId, toDeviceWrite(event));
+    const calendars = await calendar.getCalendarsAsync(calendar.EntityTypes.EVENT);
+    const resolved = resolveWritableCalendarId(calendarId, calendars);
+    const existing = store.get().prefs.deviceEventMirrors?.[event.id] ?? null;
+    const plan = planDeviceWrite(existing, resolved);
+    if (plan.action === 'skip' || !plan.calendarId) return 'unavailable';
+    const details = toDeviceWrite(event);
+    let deviceEventId = plan.deviceEventId;
+    if (plan.action === 'update' && deviceEventId && typeof calendar.updateEventAsync === 'function') {
+      await calendar.updateEventAsync(deviceEventId, details);
+    } else if (plan.action === 'update' && deviceEventId) {
+      return 'written';
+    } else {
+      deviceEventId = await calendar.createEventAsync(plan.calendarId, details);
+    }
+    if (deviceEventId) {
+      store.set((s) => ({
+        ...s,
+        prefs: {
+          ...s.prefs,
+          deviceCalendarId: plan.calendarId,
+          deviceEventMirrors: rememberMirror(s.prefs.deviceEventMirrors, event.id, { calendarId: plan.calendarId!, deviceEventId }),
+        },
+      }));
+    }
     return 'written';
   } catch {
     return 'unavailable';

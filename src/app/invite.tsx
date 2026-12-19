@@ -3,13 +3,13 @@ import { useRouter } from 'expo-router';
 import { Banner, Button, Chip, EmptyState, Field, Row, Screen, Section, T, useToast } from '@/kit/ui';
 import { BackHeader } from '@/components/common';
 import { InviteCard } from '@/components/InviteCard';
-import { ROLES, canInvite, createInvite, me, store, type Role } from '@/state';
+import { ROLES, actor, canInvite, createInvite, store, type Role } from '@/state';
 
 export default function InviteScreen() {
   const router = useRouter();
   const toast = useToast();
   const s = store.use();
-  const viewer = me(s);
+  const viewer = actor(s);
   const [role, setRole] = useState<Role>('parent');
   const [label, setLabel] = useState('');
   if (!canInvite(viewer))

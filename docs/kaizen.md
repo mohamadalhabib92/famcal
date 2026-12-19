@@ -67,3 +67,14 @@ Les builds TestFlight 3 et 5 se terminaient par `SIGNAL 6`, exception native non
 **Fichiers.** `src/export/custody.ts`, `src/app/(tabs)/reglages.tsx`.
 
 **Tests.** `src/export/custody.test.ts`.
+
+## 2026-12-19
+
+Durcissement semaine 1, code seulement. Aucune migration hébergée, rien fusionné dans `main`.
+
+- RLS : `supabase/migrations/20261219120000_familycal_rls_hardening.sql` restreint lecture/écriture aux membres vérifiés, bloque l’élévation de rôle, masque `events.doc` en SELECT direct. Rollback et contrôles d’intégrité dans `supabase/rollback/` et `supabase/checks/`.
+- Point de vue : `accountId` porte le rôle autorisé. Changer `meId` ne donne plus les droits tuteur/parent.
+- Connexion : un échec OTP cloud affiche une erreur. La démo locale ne s’ouvre que si Supabase n’est pas configuré.
+- Calendrier téléphone : l’import conserve les éditions locales ; `default` est résolu vers un agenda réel ; une recopie déjà faite est mise à jour.
+
+**Tests.** `src/security/week1.test.ts`.
