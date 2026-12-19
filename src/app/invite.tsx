@@ -3,13 +3,13 @@ import { useRouter } from 'expo-router';
 import { Banner, Button, Chip, EmptyState, Field, Row, Screen, Section, T, useToast } from '@/kit/ui';
 import { BackHeader } from '@/components/common';
 import { InviteCard } from '@/components/InviteCard';
-import { ROLES, canInvite, createInvite, me, store, type Role } from '@/state';
+import { ROLES, actor, canInvite, createInvite, store, type Role } from '@/state';
 
 export default function InviteScreen() {
   const router = useRouter();
   const toast = useToast();
   const s = store.use();
-  const viewer = me(s);
+  const viewer = actor(s);
   const [role, setRole] = useState<Role>('parent');
   const [label, setLabel] = useState('');
   if (!canInvite(viewer))
@@ -40,7 +40,7 @@ export default function InviteScreen() {
             setLabel('');
           }}
         />
-        <Banner kind="info" text="Le partage passe par la feuille de partage de votre appareil : vous choisissez l’app et le destinataire. FamCal n’envoie rien lui-même." />
+        <Banner kind="info" text="Le partage passe par la feuille de partage de votre appareil : vous choisissez l’app et le destinataire. Familycal n’envoie rien lui-même." />
       </Section>
       <Section title="Invitations" action={<Button small kind="ghost" title="Accepter un code" icon="enter" onPress={() => router.push('/join')} />}>
         {s.invites.length === 0 ? <EmptyState icon="mail-open" title="Aucune invitation" text="Créez un code pour inviter un adulte à rejoindre la famille." /> : s.invites.map((i) => <InviteCard key={i.code} inv={i} canRevoke={viewer?.role === 'tuteur' || i.createdBy === viewer?.id} />)}

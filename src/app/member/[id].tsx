@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { confirmDeletion } from '@/kit/confirmHost';
 import { useTheme } from '@/kit/theme';
 import { Badge, Banner, Button, Card, Chip, EmptyState, Field, Row, Screen, Section, T, ToggleRow, useToast } from '@/kit/ui';
 import { DAYS_FR, isoDay } from '@/kit/format';
 import { Avatar, BackHeader, ColorPicker, EventRow } from '@/components/common';
-import { ROLES, addDays, canActFor, canManageFamily, canSeeMinorDetails, guardiansOf, isMinor, me, mutate, occursOn, parseDay, removeMember, roleLabel, setMemberRole, store, toggleGuardian, wardsOf } from '@/state';
+import { ROLES, actor, addDays, canActFor, canManageFamily, canSeeMinorDetails, guardiansOf, isMinor, me, mutate, occursOn, parseDay, removeMember, roleLabel, setMemberRole, setPointOfView, store, toggleGuardian, wardsOf } from '@/state';
 
 export default function MemberScreen() {
   const t = useTheme();
@@ -14,6 +15,7 @@ export default function MemberScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const s = store.use();
   const viewer = me(s);
+  const authorized = actor(s);
   const m = s.members.find((x) => x.id === id);
   const [name, setName] = useState(m?.name ?? '');
   if (!m)
@@ -22,28 +24,32 @@ export default function MemberScreen() {
         <EmptyState icon="person" title="Membre introuvable" />
       </Screen>
     );
-  const editable = canActFor(s, viewer, m.id);
-  const admin = canManageFamily(viewer);
+  const editable = canActFor(s, authorized, m.id);
+  const admin = canManageFamily(authorized);
   const tuteurs = s.members.filter((x) => x.role === 'tuteur' && !x.managed);
   const lastTuteur = m.role === 'tuteur' && tuteurs.length <= 1;
   const links = s.links.filter((l) => l.wardId === m.id);
   const guardians = guardiansOf(s, m.id);
   const wards = wardsOf(s, m.id);
-  const myLink = links.find((l) => l.guardianId === viewer?.id);
+  const myLink = links.find((l) => l.guardianId === authorized?.id);
   const today = isoDay(new Date());
   const upcoming = Array.from({ length: 14 }, (_, i) => addDays(today, i)).flatMap((d) =>
     s.events.filter((e) => e.memberIds.includes(m.id) && occursOn(e, d)).map((e) => ({ e, d })),
   );
 
-  const update = (patch: Partial<typeof m>) => mutate((x) => ({ ...x, members: x.members.map((y) => (y.id === m.id ? { ...y, ...patch } : y)) }));
-  const seesCare = viewer?.role === 'tuteur' || !!myLink;
+  const update = (patch: Partial<typeof m>) => {
+    if (!canActFor(store.get(), actor(store.get()), m.id)) return;
+    mutate((x) => ({ ...x, members: x.members.map((y) => (y.id === m.id ? { ...y, ...patch } : y)) }));
+  };
+  const seesCare = authorized?.role === 'tuteur' || viewer?.role === 'tuteur' || !!myLink || !!links.find((l) => l.guardianId === viewer?.id);
   const remove = () => {
-    const ok = Platform.OS === 'web' ? ((globalThis as { confirm?: (q: string) => boolean }).confirm?.(`Retirer ${m.name} de la famille ? Ses liens de tutelle seront supprimés.`) ?? true) : true;
-    if (!ok) return;
-    const reason = removeMember(m.id);
-    if (reason) return toast(reason, 'error');
-    toast(`${m.name} retiré·e`, 'success');
-    router.back();
+    void confirmDeletion(`Retirer ${m.name} de la famille ? Ses liens de tutelle seront supprimés.`).then((choice) => {
+      if (choice !== 'delete') return;
+      const reason = removeMember(m.id);
+      if (reason) return toast(reason, 'error');
+      toast(`${m.name} retiré·e`, 'success');
+      router.back();
+    });
   };
 
   return (
@@ -56,7 +62,7 @@ export default function MemberScreen() {
             {m.managed ? <Badge label="Sans compte" icon="shield-checkmark" color={t.info} /> : null}
             {isMinor(m) ? <Badge label="Mineur" color={t.warning} /> : null}
           </Row>
-          {m.email && (viewer?.id === m.id || admin) ? (
+          {m.email && (authorized?.id === m.id || viewer?.id === m.id || admin) ? (
             <T v="small" muted>
               {m.email}
             </T>
@@ -186,7 +192,7 @@ export default function MemberScreen() {
           icon="swap-horizontal"
           kind="secondary"
           onPress={() => {
-            store.set((x) => ({ ...x, meId: m.id }));
+            setPointOfView(m.id);
             toast(`Point de vue : ${m.name} (${roleLabel(m.role)})`, 'info');
             router.replace('/agenda');
           }}
