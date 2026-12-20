@@ -25,3 +25,7 @@ jobs:
       - run: npm test
       - name: expo export
         run: npx expo export --platform web
+      - name: Pages build (PWA + vitrine + pages légales)
+        run: npm run build:web
+      - name: Vérifier les pages générées et les liens relatifs
+        run: npm run check:site

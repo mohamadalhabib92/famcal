@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Familycal — shared family calendar</title>
+  <meta name="description" content="Familycal organises the whole family’s calendar: day, week and month views, guardianship roles, conflict alerts, iCalendar export. Web app available, mobile coming soon.">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://mohamadalhabib92.github.io/famcal/site/en/">
+  <link rel="alternate" hreflang="fr" href="https://mohamadalhabib92.github.io/famcal/site/">
+  <link rel="alternate" hreflang="en" href="https://mohamadalhabib92.github.io/famcal/site/en/">
+  <link rel="icon" href="../icon.png">
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./">
+        <img src="../icon.png" width="36" height="36" alt="">
+        Familycal
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#privacy">Privacy</a>
+        <a href="../../en/support/">Support</a>
+        <div class="lang" role="group" aria-label="Language">
+          <a href="../" lang="fr">FR</a>
+          <a href="./" lang="en" aria-current="true">EN</a>
+        </div>
+        <a class="btn btn-primary" href="../../">Open the web app</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="content">
+    <section class="hero wrap">
+      <div class="hero-grid">
+        <div>
+          <p class="eyebrow">Family calendar · web app</p>
+          <h1>Everyone keeps a calendar. The household sees the plans.</h1>
+          <p class="lead">Familycal brings family events together, flags conflicts, and protects the details of children’s calendars. The web app opens now. iPhone and Android apps come later.</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="../../">Open the web app</a>
+            <a class="btn btn-secondary" href="#mobile">Coming soon on mobile</a>
+          </div>
+        </div>
+        <aside class="hero-card" aria-label="Sample family week">
+          <strong>This week</strong>
+          <p class="muted">Colour filters per member. An overlap is shown as a conflict.</p>
+          <div class="week" aria-hidden="true">
+            <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+            <div class="slot"><i class="dot" style="background:#D9602E"></i>School</div>
+            <div class="slot"><i class="dot" style="background:#2F7D6D"></i>Sport</div>
+            <div class="slot"></div>
+            <div class="slot"><i class="dot" style="background:#2B6CB0"></i>Doctor</div>
+            <div class="slot"><i class="dot" style="background:#B7791F"></i>Shop</div>
+            <div class="slot"></div>
+            <div class="slot"><i class="dot" style="background:#C53030"></i>Conflict</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section wrap" id="features">
+      <h2>What Familycal actually does</h2>
+      <p class="muted">The features below exist in the app. This page does not invent extras.</p>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Day, week, month</h3>
+          <p>Move through the period, jump back to today, filter by member. All-day events and daily or weekly repeats are supported.</p>
+        </article>
+        <article class="card">
+          <h3>Create in three gestures</h3>
+          <p>The “+” button, the title, then “Add to calendar”. The displayed day, the next half-hour and you are filled in by default.</p>
+        </article>
+        <article class="card">
+          <h3>Visible conflicts</h3>
+          <p>Two overlapping events for the same person are flagged while typing, in the period view, and on the month grid.</p>
+        </article>
+        <article class="card">
+          <h3>Family and guardianship</h3>
+          <p>Guardian, parent, member and child roles. Managed profiles for children and assisted relatives, with guardianship links. A family always keeps at least one guardian.</p>
+        </article>
+        <article class="card">
+          <h3>Privacy for minors</h3>
+          <p>First name, and optionally a birth year. Without every guardian’s consent, other members only see “Busy”.</p>
+        </article>
+        <article class="card">
+          <h3>Invites and export</h3>
+          <p>Invitation codes last 7 days and must be accepted explicitly. Export iCalendar <code>.ics</code> to Apple Calendar, Google Calendar or Outlook, plus a date-range export.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section wrap">
+      <h2>Built for household days</h2>
+      <div class="grid-2">
+        <article class="card">
+          <h3>Offline first</h3>
+          <p>The calendar stays usable without a network. On the web, tabs on the same device update each other. Sync between devices happens only when the Supabase project is configured; otherwise everything stays on the device.</p>
+        </article>
+        <article class="card">
+          <h3>Local reminders</h3>
+          <p>By default, a reminder 1 day before and 1 hour before, plus a morning digest. These are on-device notifications, without a remote push token.</p>
+        </article>
+        <article class="card">
+          <h3>Phone calendar</h3>
+          <p>On iPhone and Android you can import calendars you choose, and copy a Familycal event only if you turn that on. The web app does not need this.</p>
+        </article>
+        <article class="card">
+          <h3>Data kept safe</h3>
+          <p>Signing out does not delete the calendar. Erasing asks you to type <code>EFFACER</code>. An unreadable copy is set aside and is not overwritten.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section wrap" id="privacy">
+      <h2>No ads, no tracking</h2>
+      <div class="note">
+        <p>The product site and the app include no audience measurement. Familycal does not sell household data. Details are in the <a href="../../en/privacy/">privacy policy</a>, written for Swiss nLPD and, where it applies, the GDPR.</p>
+      </div>
+    </section>
+
+    <section class="section wrap" id="mobile">
+      <h2>Coming soon on the App Store and Google Play</h2>
+      <p>The iPhone, iPad and Android apps are not published yet. No download link is offered until store listings exist. Meanwhile the web app runs in the browser, including after you add it to the home screen.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="../../">Open the web app</a>
+        <a class="btn btn-secondary" href="../../en/support/">Support</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p class="muted">© 2026 Mohamed El Habib Ba · Prilly, Switzerland</p>
+      <nav class="footer-links" aria-label="Legal pages">
+        <a href="../../">Web app</a>
+        <a href="../../en/privacy/">Privacy</a>
+        <a href="../../en/support/">Support</a>
+        <a href="../../en/terms/">Terms</a>
+        <a href="../" lang="fr">Français</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

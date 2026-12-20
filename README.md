@@ -46,13 +46,31 @@ Le dossier `dist/` contient :
 - `sw.js`, qui pré-cache l’app pour un usage hors ligne ;
 - les icônes 192/512/maskable ;
 - `404.html` pour le routage SPA ;
-- `.nojekyll`.
+- `.nojekyll` ;
+- le site vitrine `/site/` (FR) et `/site/en/` (EN) ;
+- les pages légales `/privacy/`, `/support/`, `/terms/`, et leurs versions anglaises `/en/privacy/`, `/en/support/`, `/en/terms/`.
+
+`npm run check:site` vérifie que ces fichiers sont présents et qu’aucun lien relatif n’est cassé.
 
 ## GitHub Pages
 
 Le workflow `.github/workflows/pages.yml` construit `dist/` et le publie à chaque push sur `main`. Il faut activer **Settings → Pages → Source : GitHub Actions**.
 
 Dans `app.json`, `expo.experiments.baseUrl` vaut `/famcal`. **Le dépôt doit donc s’appeler `famcal`** ; sinon, ajustez cette valeur.
+
+Une fois publié, le site est organisé ainsi (l’app web reste à la racine du projet Pages) :
+
+| Chemin | Contenu |
+|---|---|
+| `/famcal/` | Application web / PWA |
+| `/famcal/site/` | Site vitrine (français) |
+| `/famcal/site/en/` | Site vitrine (anglais) |
+| `/famcal/privacy/` | Confidentialité (FR, URL inchangée) |
+| `/famcal/support/` | Assistance (FR, URL inchangée) |
+| `/famcal/terms/` | Conditions d’utilisation (FR) |
+| `/famcal/en/privacy/` | Privacy (EN) |
+| `/famcal/en/support/` | Support (EN) |
+| `/famcal/en/terms/` | Terms (EN) |
 
 ## Configuration (placeholders)
 
