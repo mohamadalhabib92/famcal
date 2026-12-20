@@ -46,12 +46,17 @@ const manifest = {
 fs.writeFileSync(path.join(dist, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
 
 // 3. Service worker : précache de tous les fichiers exportés
+const staticSite = /^(site|privacy|support|terms|en)(\/|$)/;
 const files = [];
 (function walk(dir) {
   for (const f of fs.readdirSync(dir)) {
     const p = path.join(dir, f);
-    if (fs.statSync(p).isDirectory()) walk(p);
-    else if (!/\.map$/.test(f) && f !== 'sw.js') files.push(scope + path.relative(dist, p).split(path.sep).join('/'));
+    const rel = path.relative(dist, p).split(path.sep).join('/');
+    if (fs.statSync(p).isDirectory()) {
+      if (!staticSite.test(rel)) walk(p);
+    } else if (!/\.map$/.test(f) && f !== 'sw.js' && !staticSite.test(rel)) {
+      files.push(scope + rel);
+    }
   }
 })(dist);
 const version = `${app.slug}-${Date.now().toString(36)}`;
@@ -70,6 +75,15 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
+    const path = new URL(req.url).pathname;
+    const prefix = ${JSON.stringify(scope)};
+    const rest = path.startsWith(prefix) ? path.slice(prefix.length) : path;
+    const staticPage = /^(site|privacy|support|terms|en)(\\/|$)/.test(rest);
+    if (staticPage) {
+      // Pages vitrine / légales : ne pas renvoyer l'app shell de la PWA.
+      e.respondWith(fetch(req).catch(() => caches.match(req)));
+      return;
+    }
     // Réseau d'abord (mises à jour), sinon app shell en cache (hors ligne)
     e.respondWith(fetch(req).catch(() => caches.match(${JSON.stringify(scope + 'index.html')})));
     return;

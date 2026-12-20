@@ -18,7 +18,16 @@ http
     }
     p = p.slice(base.length) || '/';
     let file = path.join(dist, p);
-    if (!file.startsWith(dist) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(dist, 'index.html');
+    if (!file.startsWith(dist)) {
+      res.writeHead(403);
+      return res.end();
+    }
+    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) {
+      const index = path.join(file, 'index.html');
+      file = fs.existsSync(index) ? index : path.join(dist, 'index.html');
+    } else if (!fs.existsSync(file)) {
+      file = path.join(dist, 'index.html');
+    }
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
     fs.createReadStream(file).pipe(res);
   })

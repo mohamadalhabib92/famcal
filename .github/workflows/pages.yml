@@ -25,8 +25,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
-      - name: Export web + PWA (baseUrl /famcal)
+      - name: Export web + PWA + site vitrine (baseUrl /famcal)
         run: npm run build:web
+      - name: Vérifier les pages générées et les liens relatifs
+        run: npm run check:site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
